@@ -3,6 +3,7 @@
 #include "basalt/kernels/router.hpp"
 #include "basalt/platform/compiler.hpp"
 
+#include <cstdlib>
 #include <algorithm>
 #include <functional>
 
@@ -381,15 +382,27 @@ void KernelOps::start_ahead(int il, int T, bool waits, void* stream) {
     }
     std::atomic_thread_fence(std::memory_order_acquire);
     int32_t ids[kLookupK * kAheadK];
-    int m = 0;
-    for (int k = 0; k < kAheadWait; ++k)   // every row's best first
+    static const int read_ranks = [] {   // SSDAMN_AHEAD_RANKS: how many of a row's forecasts are worth a read from the file
+        const char* v = std::getenv("SSDAMN_AHEAD_RANKS");
+        const int r = v ? std::atoi(v) : kAheadWait;
+        return r >= 0 && r <= kAheadWait ? r : kAheadWait;
+    }();
+    int m = 0, m_read = 0;
+    for (int k = 0; k < kAheadWait; ++k) {   // every row's best first
+        if (k == read_ranks) m_read = m;
         for (int t = 0; t < T; ++t) {
             const int32_t e = h[t * kAheadK + k];
             if (std::find(ids, ids + m, e) == ids + m) ids[m++] = e;
         }
+    }
+    if (read_ranks == kAheadWait) m_read = m;
     for (int i = 0; i < n; ++i) h[i] = kIdPending;
-    tier_->read_ahead(il + 1 - tier_lo_, ids, m);
-    tier_->push_ahead(il + 1 - tier_lo_, ids, waits ? m : std::min(m, kAheadCalm * T), (cudaStream_t) stream);
+    if (m_read > 0) tier_->read_ahead(il + 1 - tier_lo_, ids, m_read);
+    // SSDAMN_PUSH (a layer that waits for the file) and SSDAMN_PUSH_CALM (one that does not, a token): fewer for a narrow link
+    static const auto env = [](const char* name, int d) { const char* v = std::getenv(name); return v ? std::clamp(std::atoi(v), 0, 64) : d; };
+    static const int most = env("SSDAMN_PUSH", 64), calm = env("SSDAMN_PUSH_CALM", kAheadCalm);
+    if (const int push = std::min(most, waits ? m : std::min(m, calm * T)); push > 0)
+        tier_->push_ahead(il + 1 - tier_lo_, ids, push, (cudaStream_t) stream);
 }
 
 // Every id of the layer landed in the mapped ids (stage_ids writes them after the rows); the stream goes on meanwhile.

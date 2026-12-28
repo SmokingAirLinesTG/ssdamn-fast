@@ -32,6 +32,7 @@
 #include "models/deepseek41/stq_peer_prefill.hpp"
 #include "models/deepseek41/vhead_policy.hpp"
 
+#include <cstdlib>
 #include <cuda_runtime.h>
 
 #include "basalt/core/cuda_cc.hpp"
@@ -116,7 +117,12 @@ bool dspark_weight_bytes(const Pack& pack, int draft_experts, const std::string&
 }
 
 // On a small card the experts are worth more than the drafter: below this many copies a layer it stays out.
-constexpr uint64_t kLeastCopiesDrafting = 8;
+// SSDAMN_DRAFTER_COPIES changes it: near the limit a browser window decides whether the next start drafts.
+static uint64_t least_copies_drafting() {
+    const char* v = std::getenv("SSDAMN_DRAFTER_COPIES");
+    const int k = v ? std::atoi(v) : 0;
+    return k >= 1 && k <= 64 ? (uint64_t) k : 8;
+}
 
 uint64_t DsModel::prompt_keep(uint64_t room) const {
     const auto bytes = [&](int chunk) { return prefillp::chunk_bytes(prompt_dims(), chunk, chunk) + prefillp::kMargin; };
@@ -134,7 +140,7 @@ bool DsModel::drafter_fits(uint64_t free_b, uint64_t weights) const {
     if (left < keep + kv_floor_shape(0).plan.conv(1)) return false;
     uint64_t one_each = 0;
     for (const ExpertLayer& e : pack_.experts) one_each += e.blob_bytes;
-    return left >= reserve + tier_reserve(0).copies + kLeastCopiesDrafting * one_each;
+    return left >= reserve + tier_reserve(0).copies + least_copies_drafting() * one_each;
 }
 
 DsModel::~DsModel() {

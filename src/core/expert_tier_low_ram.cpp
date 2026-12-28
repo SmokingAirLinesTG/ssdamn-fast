@@ -13,6 +13,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -193,7 +194,11 @@ void ExpertTier::read_ahead(int layer, const int32_t* ids, int n) {
     a.experts.clear();
     a.blobs.clear();
     const size_t base = (size_t) layer * n_expert_;
-    for (int i = 0; i < n && a.blobs.empty(); ++i) {
+    static const size_t most = [] {   // SSDAMN_AHEAD: file experts a forecast reads at once
+        const char* v = std::getenv("SSDAMN_AHEAD");
+        return (size_t) std::clamp(v ? std::atoi(v) : 1, 1, 8);
+    }();
+    for (int i = 0; i < n && a.blobs.size() < most; ++i) {
         const int e = ids[i];
         if (e < 0 || e >= n_expert_ || res_[base + e] >= 0 || pinned(layer, e)) continue;
         const int v = core::policy::pick_victim(&ram_idx_[base], &stamp_[base], n_expert_, ids, n);
@@ -286,7 +291,11 @@ void ExpertTier::push_ahead(int layer, const int32_t* ids, int n, cudaStream_t m
         if (a.layer == layer && a.experts.empty() && !a.reads.finished()) return;
     const size_t base = (size_t) layer * n_expert_;
     int m = 0;
-    for (int i = 0; i < n && m < kPushMost; ++i) {
+    static const int most = [] {   // SSDAMN_PUSH_MOST: experts sent ahead a layer
+        const char* v = std::getenv("SSDAMN_PUSH_MOST");
+        return v ? std::clamp(std::atoi(v), 0, kPushMost) : kPushMost;
+    }();
+    for (int i = 0; i < n && m < most; ++i) {
         const int e = ids[i];
         if (e < 0 || e >= n_expert_ || res_[base + e] >= 0 || !pinned(layer, e)) continue;
         bool skip = false;
