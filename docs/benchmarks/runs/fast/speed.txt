@@ -1,0 +1,84 @@
+Every line is one run on 2026-12-27, as the test script printed it. How: ../../fast-mode.md
+"pass": one run of the model, which accepts several drafted tokens at once. "waited": over the whole run, warm-up included.
+
+One drive, first round: 300 tokens an answer
+  exact
+    code 21.0 tok/s (139.0 ms/pass) | chat 20.2 tok/s (73.9 ms/pass) | all 20.6
+    waited 24209 ms for file experts over 9307 layers
+  rank-3: --route-prior 0.1 --route-tail-skip 3, as SSDamn has it
+    code 40.6 tok/s (84.9 ms/pass) | chat 36.6 tok/s (42.0 ms/pass) | all 38.5
+    waited 11961 ms for file experts over 5180 layers
+  rank-3, only experts on the SSD left out, reads of 256 KiB
+    code 37.0 tok/s (91.0 ms/pass) | chat 32.5 tok/s (44.8 ms/pass) | all 34.6
+    waited 8622 ms for file experts over 4490 layers
+  the same, reads of 1 MiB
+    code 36.8 tok/s (84.1 ms/pass) | chat 34.6 tok/s (42.3 ms/pass) | all 35.6
+    waited 8690 ms for file experts over 4792 layers
+  the same, two experts read ahead
+    code 36.7 tok/s (89.9 ms/pass) | chat 32.2 tok/s (50.1 ms/pass) | all 34.3
+    waited 8699 ms for file experts over 4659 layers
+  the same from rank 2
+    code 40.2 tok/s (76.9 ms/pass) | chat 37.5 tok/s (40.0 ms/pass) | all 38.8
+    waited 6452 ms for file experts over 3673 layers
+  the same without the drafter
+    code 31.7 tok/s (31.6 ms/pass) | chat 37.4 tok/s (26.8 ms/pass) | all 34.3
+    waited 8152 ms for file experts over 4285 layers
+
+One drive, never waiting for the SSD: 250 tokens an answer
+  experts in memory preferred by 4, file rank 1, rank 3
+    code 65.0 tok/s (39.3 ms/pass) | chat 57.0 tok/s (23.1 ms/pass) | all 60.7
+    waited 2645 ms for file experts over 479 layers
+  the same, rank 2
+    code 75.6 tok/s (38.0 ms/pass) | chat 60.9 tok/s (22.3 ms/pass) | all 67.4
+    waited 2573 ms for file experts over 417 layers
+
+One drive, left out by share: 250 tokens an answer
+  8% / 16%
+    code 42.2 tok/s (79.0 ms/pass) | chat 37.2 tok/s (40.0 ms/pass) | all 39.5
+    waited 7968 ms for file experts over 3805 layers
+  10% / 20%
+    code 51.5 tok/s (68.3 ms/pass) | chat 43.6 tok/s (33.3 ms/pass) | all 47.3
+    waited 5699 ms for file experts over 2678 layers
+  10% / 20%, one forecast a token read ahead
+    code 52.8 tok/s (68.6 ms/pass) | chat 44.6 tok/s (34.0 ms/pass) | all 48.4
+    waited 6117 ms for file experts over 2997 layers
+  the same, 0 experts sent ahead
+    code 56.7 tok/s (61.2 ms/pass) | chat 45.9 tok/s (35.4 ms/pass) | all 50.7
+    waited 5598 ms for file experts over 3104 layers
+  the same, 1 sent ahead: "fast"
+    code 55.7 tok/s (63.2 ms/pass) | chat 48.2 tok/s (33.9 ms/pass) | all 51.7
+    waited 5628 ms for file experts over 2982 layers
+  the same, 2
+    code 57.5 tok/s (64.9 ms/pass) | chat 45.6 tok/s (33.0 ms/pass) | all 50.9
+    waited 5966 ms for file experts over 3090 layers
+  the same, 3
+    code 56.6 tok/s (62.2 ms/pass) | chat 46.2 tok/s (35.8 ms/pass) | all 50.9
+    waited 5754 ms for file experts over 2984 layers
+  "fast", --pool-workers 8
+    code 56.0 tok/s (62.9 ms/pass) | chat 44.0 tok/s (33.6 ms/pass) | all 49.3
+  "fast", --pool-workers 12
+    code 54.2 tok/s (59.9 ms/pass) | chat 43.9 tok/s (32.6 ms/pass) | all 48.5
+  "fast", --pool-workers 15
+    code 48.4 tok/s (62.2 ms/pass) | chat 41.9 tok/s (33.7 ms/pass) | all 44.9
+  12% / 25%: "faster"
+    code 69.2 tok/s (47.7 ms/pass) | chat 60.3 tok/s (26.9 ms/pass) | all 64.4
+  15% / 30%
+    code 89.6 tok/s (39.4 ms/pass) | chat 66.0 tok/s (24.2 ms/pass) | all 76.0
+
+One against two drives, one after another: 250 tokens an answer
+  exact, one drive
+    code 19.5 tok/s (142.1 ms/pass) | chat 19.6 tok/s (66.4 ms/pass) | all 19.6
+    waited 23089 ms for file experts over 8416 layers
+  exact, two drives
+    code 27.4 tok/s (106.2 ms/pass) | chat 25.6 tok/s (54.8 ms/pass) | all 26.5
+    waited 12198 ms for file experts over 8029 layers
+  "fast", two drives
+    code 66.6 tok/s (48.7 ms/pass) | chat 47.0 tok/s (30.2 ms/pass) | all 55.1
+    waited 2786 ms for file experts over 2825 layers
+  "faster", two drives
+    code 75.3 tok/s (44.3 ms/pass) | chat 57.2 tok/s (25.7 ms/pass) | all 65.0
+    waited 2147 ms for file experts over 1991 layers
+
+150 tokens an answer, with --diag-check-experts
+  "fast", two drives
+    code 59.4 tok/s (46.8 ms/pass) | chat 54.9 tok/s (27.6 ms/pass) | all 57.1

@@ -1,32 +1,46 @@
-# Contributing to SSDamn
+# Contributing to SSDamn Fast
+
+This fork adds [reading from two drives and leaving out experts by weight](docs/fast-mode.md) to [SSDamn](https://github.com/selimsengil/ssdamn).
+
+- **Those two, `tools/deepseek-fast.sh`, `tools/second_drive.py`, `tools/fast_bench`:** here.
+- **Everything else**, when it also happens without the `SSDAMN_*` variables: SSDamn, or Basalt, by the rules below.
+
+A result from another PC helps most. Attach the output of `tools/fast_bench/speed.sh PACK.basalt exact` and `... fast`, and name the card, CPU, RAM, both drives with their file systems, and the pack. A change to what is left
+out needs numbers from `tools/fast_bench/kld.sh` beside the speed. SSDamn's rule not to change which experts run holds for everything outside `fast` and `faster`.
+
+The rest is SSDamn's own guide, which applies here too.
+
+---
+
+## SSDamn's guide
 
 SSDamn is Basalt plus a decode path for PCs that cannot hold a mixture-of-experts model in memory. It stays small on purpose, so
 new Basalt versions can be merged.
 
-## Where does it belong?
+### Where does it belong?
 
 - **Basalt itself** (another model, the server, the console, multi-GPU, a build problem without `--low-ram`): check that it also happens in
   [Basalt](https://github.com/jesdga95/basalt), then report it there, under its own [rules](https://github.com/jesdga95/basalt/blob/main/CONTRIBUTING.md).
   Do not report `--low-ram` or `--drive-map` problems to Basalt.
-- **`--low-ram`, `--drive-map`, `tools/direct`**: here.
+- **`--low-ram`, `--drive-map`, `tools/direct`**: in [SSDamn](https://github.com/selimsengil/ssdamn/issues).
 
-## Questions and security
+### Questions and security
 
 A question is an issue too. A security problem is not: [SECURITY.md](SECURITY.md).
 
-## A good report
+### A good report
 
 The command, the start lines of the log (`expert homes ...`, `fetch scratch ...`, any `warning:`), the lines beginning with
 `TIER final` from the end, the card, CPU, RAM, drives, driver, file system and the Linux kernel or Windows version. A run with `--diag-check-experts` says whether the experts in memory
 still match the file.
 
-## Speed numbers
+### Speed numbers
 
 Runs from other PCs are the most useful contribution: only one has been measured. RTX 40 and 30 cards and single drives have only been estimated or never run. Use `basalt-bench`, as in
 [the benchmarks](docs/benchmarks/low-ram.md) (on Windows [these](docs/benchmarks/windows.md)), at least two runs with and two without the change, in alternating order, and attach
 the JSON. State the power limit and the pack.
 
-## Sending a change
+### Sending a change
 
 1. Open an issue first for anything bigger than a fix, so nobody works twice.
 2. Fork, branch from `main`, and keep one subject per pull request.
@@ -43,7 +57,7 @@ ctest --test-dir build -LE cpu -j 1
 
 Your change is under the licence of the file it touches (MIT, the kernel module GPL-2.0).
 
-## Code
+### Code
 
 - The low-RAM code is in `src/core/expert_tier_low_ram.cpp`, `src/core/card_reads*.cpp`, `src/core/card_window.cpp` and `tools/direct`. Everything outside runs as Basalt does while `--low-ram`
   is off; keep it so.

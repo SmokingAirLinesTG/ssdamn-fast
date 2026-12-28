@@ -1,0 +1,16 @@
+{
+ "mode": "fast, two drives",
+ "engine_uptime_h": 12.9,
+ "requests": 1124,
+ "tokens_written": 734388,
+ "decode_ms": 11627817,
+ "decode_tok_s_mean": 63.2,
+ "best_request_tok_s": 83.8,
+ "prompt_tokens": 137042699,
+ "prompt_tokens_reused": 134203031,
+ "prompt_ms": 10158070,
+ "expert_slots_card": 280,
+ "ram_experts_mib": 37104,
+ "lossy": "--route-prior,--route-tail-skip",
+ "commit": "b5794daa50-dirty"
+}

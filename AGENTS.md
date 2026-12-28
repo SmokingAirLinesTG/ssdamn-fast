@@ -1,5 +1,7 @@
 # AGENTS.md
 
+This is SSDamn Fast, a fork of SSDamn. What it adds is in [docs/fast-mode.md](docs/fast-mode.md): start with `DRY=1 tools/deepseek-fast.sh PACK.basalt fast`. What follows is SSDamn's own.
+
 SSDamn is [Basalt](https://github.com/jesdga95/basalt), a local inference engine for NVIDIA Blackwell, plus a decode path for PCs whose RAM cannot hold the
 experts of a mixture-of-experts model: [docs/low-ram.md](docs/low-ram.md). The C++/CUDA engine is in `src/` and `include/`, each model's code
 under `src/models/<model>`, the Python server in `serve/`. Names in the code, the packs and the commands stay Basalt's.
