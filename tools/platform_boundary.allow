@@ -4,3 +4,5 @@
 12 src/core/card_window.cpp
 # The second drive's file is read on Linux only, and the test sets its variable with setenv.
 1 tests/core/file_reads_test.cpp
+# A program of its own for Linux, not part of the engine.
+12 tools/fast_bench/drive_latency.c
