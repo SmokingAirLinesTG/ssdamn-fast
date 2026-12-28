@@ -75,13 +75,21 @@ private:
         uint8_t* dst = nullptr;
         bool direct = false;      ///< lands in dst without a staging copy (offset, length and dst are 4096-aligned)
         size_t blob = 0;
+        uint64_t from = 0;        ///< where the read goes: `at`, or its place in the second drive's file (DirectFile::kSecond)
     };
+    /// SSDAMN_SECOND=FILE: every other stripe of the pack's experts again, on another drive (tools/second_drive.py), so an
+    /// expert is read from both drives at once. A read the second file fails is made from the pack.
+    struct Second {
+        uint64_t base = 0, bytes = 0, stripe = 0;   ///< the experts in the pack; stripe 0: no second file
+    };
+    bool open_second(const char* path, std::string& why);
     void run();
     bool read_direct(const std::vector<Blob>& blobs);
     bool read_buffered(const std::vector<Blob>& blobs);
     void complete(const Blob& blob, bool ok);
 
     platform::DirectFile direct_;
+    Second second_;
     int fd_ = -1;
     uint8_t* stage_ = nullptr;    ///< kDepth aligned buffers of one piece each
     std::vector<Piece> pieces_;

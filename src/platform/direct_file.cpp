@@ -347,6 +347,11 @@ void DirectFile::close() {
     impl_->inflight = 0;   // the port is gone, so no packet is left to retrieve
 }
 
+bool DirectFile::add_second(const std::string&, std::string& err) {
+    err = "DirectFile: a second file is read on Linux only";
+    return false;
+}
+
 bool DirectFile::is_open() const { return impl_->file != INVALID_HANDLE_VALUE; }
 bool DirectFile::bypasses_cache() const { return is_open() && impl_->no_buffering; }
 uint64_t DirectFile::size() const { return impl_->size.load(std::memory_order_acquire); }

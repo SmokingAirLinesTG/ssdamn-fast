@@ -56,6 +56,10 @@ public:
     /// must never remove it on a later failure.  On Windows the file also carries FILE_FLAG_DELETE_ON_CLOSE, so the
     /// OS removes it when the last handle closes - a killed engine leaves no scratch KV behind.
     bool create_rw_exclusive(const std::string& path, std::string& err, int workers = 0);
+    /// A second file for `submit` / `submit_batch`: a request whose offset carries `kSecond` reads that file at the rest of
+    /// the offset. Linux only, unbuffered only; call it after `open` and before the first request. `close` closes both.
+    static constexpr uint64_t kSecond = 1ull << 62;
+    bool add_second(const std::string& path, std::string& err);
     void close();
     bool is_open() const;
     /// Whether the open file is read around the file cache. False for `mapped_elsewhere` on Windows, or when Linux

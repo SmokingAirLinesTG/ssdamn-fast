@@ -2,3 +2,5 @@
 # The direct path: io_uring, the drives and the module's ioctl on Linux; the names of the exported handles differ in card_window.cpp.
 6 src/core/card_reads_linux.cpp
 12 src/core/card_window.cpp
+# The second drive's file is read on Linux only, and the test sets its variable with setenv.
+1 tests/core/file_reads_test.cpp

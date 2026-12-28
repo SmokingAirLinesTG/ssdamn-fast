@@ -47,6 +47,7 @@ using direct_file_detail::valid_workers;
 // environments where io_uring_setup is unavailable fall back to a pool of threads issuing blocking preads.
 struct DirectFile::Impl {
     int fd = -1;
+    int fd2 = -1;   // add_second
     bool no_buffering = false;
     bool writable = false;
     std::atomic<uint64_t> size{0};
@@ -68,6 +69,7 @@ struct DirectFile::Impl {
         };
 
         bool active = false;
+        int fd2 = -1;   // the owner's: requests with kSecond
         int ring_fd = -1;
         int evfd = -1;
         void* sq_ptr = MAP_FAILED;
@@ -168,8 +170,8 @@ struct DirectFile::Impl {
             std::memset(&sqe, 0, sizeof sqe);
             const Req& r = reqs[id];
             sqe.opcode = IORING_OP_READ;
-            sqe.fd = fd;
-            sqe.off = r.offset + r.done;
+            sqe.fd = (r.offset & kSecond) ? fd2 : fd;
+            sqe.off = (r.offset & ~kSecond) + r.done;
             sqe.addr = (uint64_t) reinterpret_cast<uintptr_t>(static_cast<uint8_t*>(r.buffer) + r.done);
             sqe.len = r.length - r.done;
             sqe.user_data = (uint64_t) id;
@@ -334,7 +336,7 @@ struct DirectFile::Impl {
             uint32_t os_error = 0;
             auto* dst = static_cast<uint8_t*>(p.buffer);
             while (total < p.length) {
-                const ssize_t got = pread(fd, dst + total, p.length - total, (off_t) (p.offset + total));
+                const ssize_t got = pread((p.offset & kSecond) ? fd2 : fd, dst + total, p.length - total, (off_t) ((p.offset & ~kSecond) + total));
                 if (got < 0) {
                     if (errno == EINTR) continue;
                     ok = false;
@@ -454,12 +456,29 @@ void DirectFile::close() {
 #endif
     impl_->stop_pool();
     if (impl_->fd >= 0) ::close(impl_->fd);
-    impl_->fd = -1;
+    if (impl_->fd2 >= 0) ::close(impl_->fd2);
+    impl_->fd = impl_->fd2 = -1;
+#if defined(BASALT_HAS_IO_URING)
+    impl_->uring.fd2 = -1;
+#endif
     impl_->no_buffering = false;
     impl_->writable = false;
     impl_->size.store(0, std::memory_order_release);
     impl_->done.clear();
     impl_->queue.clear();
+}
+
+bool DirectFile::add_second(const std::string& path, std::string& err) {
+    if (!is_open() || impl_->fd2 >= 0) { err = "DirectFile: no place for a second file"; return false; }
+    impl_->fd2 = ::open(path.c_str(), O_RDONLY | O_DIRECT | O_CLOEXEC);
+    if (impl_->fd2 < 0) {
+        err = "DirectFile: cannot open " + path + " (" + os_error_text((uint32_t) errno) + ")";
+        return false;
+    }
+#if defined(BASALT_HAS_IO_URING)
+    impl_->uring.fd2 = impl_->fd2;
+#endif
+    return true;
 }
 
 bool DirectFile::is_open() const { return impl_->fd >= 0; }

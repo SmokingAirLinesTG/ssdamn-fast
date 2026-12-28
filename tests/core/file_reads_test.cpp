@@ -5,6 +5,7 @@
 #include "basalt/platform/memory.hpp"
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <random>
 #include <string>
@@ -57,6 +58,51 @@ int main() {
         CHECK(!reads.busy());
         for (size_t i = 0; i < dst.size(); ++i) CHECK(std::memcmp(dst[i].data(), data.data() + offs[i], lens[i]) == 0);
     }
+#if defined(__linux__)
+    // A second drive's file: the odd stripes come from it (their bytes differ here, to show it), and one cut short is made up
+    // from the pack.
+    if (reads.unbuffered()) {
+        constexpr uint64_t kBase = 1u << 20, kStripe = 256u << 10, kSpan = 8u << 20;
+        const std::string half = path + ".half";
+        std::vector<uint8_t> want = data, second(4096 + kSpan / 2, 0);
+        for (uint64_t at = 0; at < kSpan; ++at)
+            if (at / kStripe & 1) {
+                want[kBase + at] = (uint8_t) ~data[kBase + at];
+                second[4096 + at / kStripe / 2 * kStripe + at % kStripe] = want[kBase + at];
+            }
+        const uint64_t head[4] = {kBase, kSpan, kStripe, kBytes};
+        std::memcpy(second.data(), "SSDAMN2", 8);
+        std::memcpy(second.data() + 8, head, sizeof head);
+        std::memcpy(second.data() + 40, data.data() + 1000, 32);   // "the pack's table lists it"
+        const auto write = [&](size_t bytes) {
+            std::FILE* f = std::fopen(half.c_str(), "wb");
+            CHECK(f && std::fwrite(second.data(), 1, bytes, f) == bytes);
+            if (f) std::fclose(f);
+        };
+        const auto read_all = [&](const std::vector<uint8_t>& expect) {
+            FileReads two;
+            CHECK(two.open(path, fd, err));
+            std::vector<std::vector<uint8_t>> dst;
+            std::vector<FileReads::Blob> blobs;
+            for (size_t i = 0; i < sizeof(offs) / sizeof(offs[0]); ++i) dst.emplace_back(lens[i], 0);
+            for (size_t i = 0; i < dst.size(); ++i) blobs.push_back({offs[i], lens[i], dst[i].data()});
+            two.start(blobs);
+            CHECK(two.wait(err));
+            for (size_t i = 0; i < dst.size(); ++i) CHECK(std::memcmp(dst[i].data(), expect.data() + offs[i], lens[i]) == 0);
+        };
+        write(second.size());
+        setenv("SSDAMN_SECOND", half.c_str(), 1);
+        read_all(want);
+        write(4096);                 // its stripes are gone: every read falls back to the pack
+        read_all(data);
+        second[40] ^= 1;             // another pack's
+        write(second.size());
+        read_all(data);
+        std::remove(half.c_str());   // no such file
+        read_all(data);
+        unsetenv("SSDAMN_SECOND");
+    }
+#endif
     // a blob past the end of the file fails the batch, and the next batch works again
     std::vector<uint8_t> past(100);
     reads.start({{kBytes - 50, 100, past.data()}});
