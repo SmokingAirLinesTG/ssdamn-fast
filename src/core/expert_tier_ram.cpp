@@ -11,6 +11,7 @@
 #include "basalt/platform/file.hpp"
 #include "../kernels/cpu/sectors/async.hpp"
 
+#include <cstdlib>
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -516,8 +517,19 @@ bool ExpertTier::open_route(std::string& err) {
     return true;
 }
 
+// SSDAMN_HELD=memory: the lossy routing flags count an expert in RAM as held, so only those the SSD would have to bring are
+// skipped or passed over. Unset: as Basalt does, only a GPU's experts are.
+static bool ram_counts_as_held() {
+    static const bool on = [] {
+        const char* v = std::getenv("SSDAMN_HELD");
+        return v != nullptr && std::string(v) == "memory";
+    }();
+    return on;
+}
+
 void ExpertTier::publish_held(cudaStream_t stream) {
     if (held_dev_ == nullptr) return;
+    const bool ram = s_.low_ram && homes_.file > 0 && ram_counts_as_held();
     cudaEventSynchronize(held_ev_);   // the last publish's copies have read the staging
     const size_t ne = (size_t) n_expert_;
     for (int l = 0; l < n_layers_;) {
@@ -527,7 +539,7 @@ void ExpertTier::publish_held(cudaStream_t stream) {
             int32_t* pin = held_pin_ + (size_t) layer * ne;
             int32_t* pub = held_pub_.data() + (size_t) layer * ne;
             for (int e = 0; e < n_expert_; ++e) {
-                const int32_t v = held(layer, e) ? 0 : -1;
+                const int32_t v = held(layer, e) ? 0 : pinned(layer, e) ? (ram ? 0 : kernels::ResidentTabs::kInRam) : -1;
                 c |= v != pub[e];
                 pin[e] = pub[e] = v;
             }
@@ -548,6 +560,19 @@ void ExpertTier::publish_held(cudaStream_t stream) {
 kernels::ResidentTabs ExpertTier::held_tabs(int layer) const {
     kernels::ResidentTabs t;
     if (held_dev_ != nullptr) t.add(held_dev_ + (size_t) layer * n_expert_);
+    if (s_.low_ram && homes_.file > 0) {
+        // SSDAMN_RAM_PRIOR (a score) and SSDAMN_FILE_RANK (1 to k): the middle and the last level's own settings
+        static const float near = [] { const char* v = std::getenv("SSDAMN_RAM_PRIOR"); return v ? std::clamp((float) std::atof(v), 0.0f, 16.0f) : 0.0f; }();
+        static const int file = [] { const char* v = std::getenv("SSDAMN_FILE_RANK"); return v ? std::clamp(std::atoi(v), 0, 16) : 0; }();
+        const auto share = [](const char* name) { const char* v = std::getenv(name); return v ? std::clamp((float) std::atof(v), 0.0f, 1.0f) : 0.0f; };
+        static const float near_share = share("SSDAMN_RAM_SHARE"), file_share = share("SSDAMN_FILE_SHARE");
+        static const bool renorm = std::getenv("SSDAMN_RENORM") != nullptr;
+        t.near_share = near_share;
+        t.file_share = file_share;
+        t.renorm = renorm;
+        t.near_prior = near;
+        t.file_rank = file;
+    }
     return t;
 }
 

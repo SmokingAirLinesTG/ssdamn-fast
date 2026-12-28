@@ -20,12 +20,24 @@ struct ResidentTabs {
     static constexpr int kMax = 4;
     const int32_t* t[kMax] = {};
     int n = 0;
+    /// Three levels (low_ram): a table's entry is >= 0 on a GPU, kInRam in RAM, else in the file. The router adds near_prior to
+    /// an expert in RAM (its own prior to one on a GPU), and the tail skip drops the file's from rank file_rank on (0: from
+    /// the rank it was given for every missed expert).
+    static constexpr int32_t kInRam = -2;
+    float near_prior = 0.0f;
+    int file_rank = 0;
+    /// Instead of ranks when either is above 0: a missed expert is in the tail while its part of its token's weight is below
+    /// near_share (RAM) or file_share (the file). renorm: the kept entries take over what the dropped ones weighed.
+    float near_share = 0.0f, file_share = 0.0f;
+    bool renorm = false;
+    ROUTE_LOSSY_HD bool by_share() const { return near_share > 0.0f || file_share > 0.0f; }
     void add(const int32_t* tab) { if (tab != nullptr && n < kMax) t[n++] = tab; }
     ROUTE_LOSSY_HD bool held(int32_t e) const {
         bool in = false;
         for (int q = 0; q < n; ++q) in |= t[q][e] >= 0;
         return in;
     }
+    ROUTE_LOSSY_HD bool in_ram(int32_t e) const { return n > 0 && t[0][e] == kInRam; }
 };
 
 /// The most window entries (tokens x k) one route_tail_skip call takes.

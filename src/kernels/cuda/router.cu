@@ -315,7 +315,7 @@ __device__ void router_select_token(const float* __restrict__ logits, const floa
     if (kSigmoid10 || e < n_expert) {
         s = score(logits[e], gate);
         b = bias ? s + bias[e] : s;
-        if (kPrior && held.held(e)) b += prior;
+        if (kPrior) b += held.held(e) ? prior : held.in_ram(e) ? held.near_prior : 0.f;
         if (isnan(b)) { b = -INFINITY; s = 0.f; }
     }
     float m = b;
@@ -849,7 +849,7 @@ void router_select(const float* logits, const float* bias, int n_tokens, const R
         throw std::invalid_argument("router_select: unsupported geometry");
     cudaStream_t st = (cudaStream_t) stream;
     const int n_thread = (a.n_expert + 31) & ~31;   // whole warps; the generic kernel pads the experts past n_expert
-    if (a.prior > 0.0f && a.held.n > 0)
+    if ((a.prior > 0.0f || a.held.near_prior > 0.0f) && a.held.n > 0)
         launch_pdl(router_select_kernel<true>, dim3(n_tokens), dim3(n_thread), 0, st, logits, bias, a.n_expert, a.k, a.weight_scale,
                    (int) a.gate, ids, weights, a.held, a.prior);
     else if (a.n_expert == 512 && a.k == 10 && a.gate == RouterGate::Sigmoid)
